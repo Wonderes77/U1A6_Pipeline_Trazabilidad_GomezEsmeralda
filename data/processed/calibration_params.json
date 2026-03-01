@@ -1,0 +1,18 @@
+{
+  "fecha_calibracion": "2026-02-18T18:38:33",
+  "sensor_s1": {
+    "canal": "IR izquierdo",
+    "pin": "GPIO32",
+    "min_line": 15,
+    "max_floor": 4095,
+    "umbral": 2055
+  },
+  "sensor_s2": {
+    "canal": "IR derecho",
+    "pin": "GPIO35",
+    "min_line": 0,
+    "max_floor": 130,
+    "umbral": 65
+  },
+  "notas": "Calibración realizada sobre superficie blanca (fondo) y negra (línea). Umbral = (min_line + max_floor) / 2."
+}
