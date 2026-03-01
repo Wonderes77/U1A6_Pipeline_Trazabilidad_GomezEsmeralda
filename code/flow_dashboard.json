@@ -1,0 +1,599 @@
+[
+    {
+        "id": "91254f93fb7f3556",
+        "type": "tab",
+        "label": "U1CA5",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "n_serial",
+        "type": "serial in",
+        "z": "91254f93fb7f3556",
+        "name": "ESP32 COM5",
+        "serial": "serial_cfg",
+        "x": 70,
+        "y": 300,
+        "wires": [
+            [
+                "2a90ddb56b1867a0",
+                "32d30fc9834bc095"
+            ]
+        ]
+    },
+    {
+        "id": "n_json",
+        "type": "json",
+        "z": "91254f93fb7f3556",
+        "name": "Parsear JSON",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 360,
+        "y": 300,
+        "wires": [
+            [
+                "n_calib"
+            ]
+        ]
+    },
+    {
+        "id": "n_calib",
+        "type": "function",
+        "z": "91254f93fb7f3556",
+        "name": "Calibración + Normalización",
+        "func": "var s1 = msg.payload.s1;\nvar s2 = msg.payload.s2;\nvar t  = msg.payload.t;\n\n// Guardar últimas lecturas (para botones de calibración)\nflow.set('last_s1', s1);\nflow.set('last_s2', s2);\n\n// Recuperar parámetros\nvar min_s1 = flow.get('min_s1') !== undefined ? flow.get('min_s1') : 0;\nvar max_s1 = flow.get('max_s1') !== undefined ? flow.get('max_s1') : 4095;\nvar min_s2 = flow.get('min_s2') !== undefined ? flow.get('min_s2') : 0;\nvar max_s2 = flow.get('max_s2') !== undefined ? flow.get('max_s2') : 4095;\nvar thr_s1 = flow.get('thr_s1') !== undefined ? flow.get('thr_s1') : 2047;\nvar thr_s2 = flow.get('thr_s2') !== undefined ? flow.get('thr_s2') : 2047;\n\n// Normalización 0-100%\nvar norm_s1 = (max_s1 !== min_s1) ? Math.min(100, Math.max(0, (s1 - min_s1) / (max_s1 - min_s1) * 100)) : 0;\nvar norm_s2 = (max_s2 !== min_s2) ? Math.min(100, Math.max(0, (s2 - min_s2) / (max_s2 - min_s2) * 100)) : 0;\n\n// Detección\nvar det_s1 = s1 < thr_s1 ? '🔴 LÍNEA' : '⬜ NO LÍNEA';\nvar det_s2 = s2 < thr_s2 ? '🔴 LÍNEA' : '⬜ NO LÍNEA';\n\n// Contador\nvar count = (flow.get('count') || 0) + 1;\nflow.set('count', count);\n\n// Acumular CSV\nvar csvRows = flow.get('csvRows') || [];\ncsvRows.push([t, s1, s2, norm_s1.toFixed(2), norm_s2.toFixed(2), thr_s1, thr_s2].join(','));\nflow.set('csvRows', csvRows);\n\nmsg.data = {\n  t: t, s1: s1, s2: s2,\n  norm_s1: parseFloat(norm_s1.toFixed(1)),\n  norm_s2: parseFloat(norm_s2.toFixed(1)),\n  thr_s1: thr_s1, thr_s2: thr_s2,\n  det_s1: det_s1, det_s2: det_s2,\n  count: count,\n  min_s1: min_s1, max_s1: max_s1,\n  min_s2: min_s2, max_s2: max_s2\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 580,
+        "y": 300,
+        "wires": [
+            [
+                "n_split"
+            ]
+        ]
+    },
+    {
+        "id": "n_split",
+        "type": "function",
+        "z": "91254f93fb7f3556",
+        "name": "Distribuir",
+        "func": "var d = msg.data;\n\n// Formato correcto para ui_chart\nvar m1 = {payload: d.s1, topic: \"Sensor1\"};\nvar m2 = {payload: d.s2, topic: \"Sensor2\"};\nvar m3 = {payload: d.norm_s1};\nvar m4 = {payload: d.norm_s2};\nvar m5 = {payload: 'S1: ' + d.s1 + ' raw  |  S2: ' + d.s2 + ' raw'};\nvar m6 = {payload: d.count + ' muestras'};\nvar m7 = {payload: d.det_s1};\nvar m8 = {payload: d.det_s2};\nvar m9 = {payload: 'min_s1=' + d.min_s1 + '  max_s1=' + d.max_s1 + '  thr_s1=' + d.thr_s1 + '\\nmin_s2=' + d.min_s2 + '  max_s2=' + d.max_s2 + '  thr_s2=' + d.thr_s2};\n\nnode.send([m1, m2, m3, m4, m5, m6, m7, m8, m9]);\nreturn null;",
+        "outputs": 9,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 800,
+        "y": 300,
+        "wires": [
+            [
+                "n_chart_s1"
+            ],
+            [
+                "n_chart_s2"
+            ],
+            [
+                "n_gauge_s1"
+            ],
+            [
+                "n_gauge_s2"
+            ],
+            [
+                "n_txt_vals"
+            ],
+            [
+                "n_txt_count"
+            ],
+            [
+                "n_txt_det1"
+            ],
+            [
+                "n_txt_det2"
+            ],
+            [
+                "n_txt_params"
+            ]
+        ]
+    },
+    {
+        "id": "n_chart_s1",
+        "type": "ui_chart",
+        "z": "91254f93fb7f3556",
+        "name": "Chart S1",
+        "group": "grp_graficas",
+        "width": "6",
+        "height": "4",
+        "label": "Sensor 1",
+        "chartType": "line",
+        "legend": "false",
+        "xformat": "auto",
+        "interpolate": "linear",
+        "nodata": "Sin datos",
+        "dot": false,
+        "ymin": "0",
+        "ymax": "4095",
+        "removeOlder": 100,
+        "removeOlderPoints": "",
+        "removeOlderUnit": "3600",
+        "cutout": 0,
+        "useOneColor": false,
+        "useUTC": false,
+        "colors": [
+            "#00bcd4",
+            "#ff9800",
+            "#ff0000",
+            "#000000",
+            "#000000",
+            "#000000",
+            "#000000",
+            "#000000",
+            "#000000"
+        ],
+        "outputs": 1,
+        "useDifferentColor": false,
+        "className": "",
+        "x": 1000,
+        "y": 260,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "n_chart_s2",
+        "type": "ui_chart",
+        "z": "91254f93fb7f3556",
+        "name": "Chart S2",
+        "group": "grp_graficas",
+        "width": "6",
+        "height": "4",
+        "label": "Sensor 2",
+        "chartType": "line",
+        "legend": "false",
+        "xformat": "auto",
+        "interpolate": "linear",
+        "nodata": "Sin datos",
+        "dot": false,
+        "ymin": "0",
+        "ymax": "4095",
+        "removeOlder": 100,
+        "removeOlderPoints": "",
+        "removeOlderUnit": "3600",
+        "cutout": 0,
+        "useOneColor": false,
+        "useUTC": false,
+        "colors": [
+            "#ff9800",
+            "#00bcd4",
+            "#ff0000",
+            "#000000",
+            "#000000",
+            "#000000",
+            "#000000",
+            "#000000",
+            "#000000"
+        ],
+        "outputs": 1,
+        "useDifferentColor": false,
+        "className": "",
+        "x": 1000,
+        "y": 320,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "n_gauge_s1",
+        "type": "ui_gauge",
+        "z": "91254f93fb7f3556",
+        "name": "Gauge S1",
+        "group": "grp_indicadores",
+        "width": "3",
+        "height": "3",
+        "label": "S1 Norm %",
+        "format": "{{value}}%",
+        "min": 0,
+        "max": 100,
+        "colors": [
+            "#00b500",
+            "#e6e600",
+            "#ca3838"
+        ],
+        "x": 1000,
+        "y": 380,
+        "wires": []
+    },
+    {
+        "id": "n_gauge_s2",
+        "type": "ui_gauge",
+        "z": "91254f93fb7f3556",
+        "name": "Gauge S2",
+        "group": "grp_indicadores",
+        "width": "3",
+        "height": "3",
+        "gtype": "gage",
+        "title": "",
+        "label": "S2 Norm %",
+        "format": "{{value}}%",
+        "min": 0,
+        "max": 100,
+        "colors": [
+            "#00b500",
+            "#e6e600",
+            "#ca3838"
+        ],
+        "seg1": "",
+        "seg2": "",
+        "diff": false,
+        "className": "",
+        "x": 1000,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "n_txt_vals",
+        "type": "ui_text",
+        "z": "91254f93fb7f3556",
+        "group": "grp_indicadores",
+        "width": "6",
+        "height": "1",
+        "name": "Valores Raw",
+        "label": "Lectura actual",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "x": 1000,
+        "y": 500,
+        "wires": []
+    },
+    {
+        "id": "n_txt_count",
+        "type": "ui_text",
+        "z": "91254f93fb7f3556",
+        "group": "grp_indicadores",
+        "width": "6",
+        "height": "1",
+        "name": "Contador",
+        "label": "Total muestras",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "className": "",
+        "style": false,
+        "font": "",
+        "fontSize": "",
+        "color": "#000000",
+        "x": 1000,
+        "y": 560,
+        "wires": []
+    },
+    {
+        "id": "n_txt_det1",
+        "type": "ui_text",
+        "z": "91254f93fb7f3556",
+        "group": "grp_deteccion",
+        "width": "6",
+        "height": "1",
+        "name": "Detección S1",
+        "label": "Sensor 1",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "className": "",
+        "style": false,
+        "font": "",
+        "fontSize": "",
+        "color": "#000000",
+        "x": 1000,
+        "y": 620,
+        "wires": []
+    },
+    {
+        "id": "n_txt_det2",
+        "type": "ui_text",
+        "z": "91254f93fb7f3556",
+        "group": "grp_deteccion",
+        "width": "6",
+        "height": "1",
+        "name": "Detección S2",
+        "label": "Sensor 2",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "className": "",
+        "style": false,
+        "font": "",
+        "fontSize": "",
+        "color": "#000000",
+        "x": 1000,
+        "y": 680,
+        "wires": []
+    },
+    {
+        "id": "n_txt_params",
+        "type": "ui_text",
+        "z": "91254f93fb7f3556",
+        "group": "grp_calibracion",
+        "width": "12",
+        "height": "2",
+        "name": "Parámetros",
+        "label": "Calibración actual",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "x": 1000,
+        "y": 740,
+        "wires": []
+    },
+    {
+        "id": "n_btn_negro",
+        "type": "ui_button",
+        "z": "91254f93fb7f3556",
+        "name": "Boton Negro",
+        "group": "grp_calibracion",
+        "width": "4",
+        "height": "1",
+        "passthru": false,
+        "label": "⚫ Capturar NEGRO",
+        "tooltip": "Pon el sensor sobre la línea negra y presiona",
+        "color": "#ffffff",
+        "bgcolor": "#222222",
+        "className": "",
+        "icon": "",
+        "payload": "negro",
+        "payloadType": "str",
+        "topic": "",
+        "topicType": "str",
+        "x": 100,
+        "y": 520,
+        "wires": [
+            [
+                "n_capturar"
+            ]
+        ]
+    },
+    {
+        "id": "n_btn_blanco",
+        "type": "ui_button",
+        "z": "91254f93fb7f3556",
+        "name": "Boton Blanco",
+        "group": "grp_calibracion",
+        "width": "4",
+        "height": "1",
+        "passthru": false,
+        "label": "⬜ Capturar BLANCO",
+        "tooltip": "Pon el sensor sobre el fondo blanco y presiona",
+        "color": "#000000",
+        "bgcolor": "#eeeeee",
+        "className": "",
+        "icon": "",
+        "payload": "blanco",
+        "payloadType": "str",
+        "topic": "",
+        "topicType": "str",
+        "x": 90,
+        "y": 580,
+        "wires": [
+            [
+                "n_capturar"
+            ]
+        ]
+    },
+    {
+        "id": "n_capturar",
+        "type": "function",
+        "z": "91254f93fb7f3556",
+        "name": "Guardar min/max/thr",
+        "func": "var s1 = flow.get('last_s1') || 0;\nvar s2 = flow.get('last_s2') || 0;\n\nif (msg.payload === 'negro') {\n    flow.set('negro_s1', s1);\n    flow.set('negro_s2', s2);\n    msg.payload = '⚫ NEGRO guardado — S1: ' + s1 + '  S2: ' + s2;\n} else {\n    flow.set('blanco_s1', s1);\n    flow.set('blanco_s2', s2);\n    msg.payload = '⬜ BLANCO guardado — S1: ' + s1 + '  S2: ' + s2;\n}\n\n// Calcular min, max y umbral automáticamente sin importar cuál es mayor\nvar n1 = flow.get('negro_s1') || 0;\nvar b1 = flow.get('blanco_s1') || 4095;\nvar n2 = flow.get('negro_s2') || 0;\nvar b2 = flow.get('blanco_s2') || 4095;\n\nflow.set('min_s1', Math.min(n1, b1));\nflow.set('max_s1', Math.max(n1, b1));\nflow.set('min_s2', Math.min(n2, b2));\nflow.set('max_s2', Math.max(n2, b2));\nflow.set('thr_s1', Math.round((n1 + b1) / 2));\nflow.set('thr_s2', Math.round((n2 + b2) / 2));\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 310,
+        "y": 550,
+        "wires": [
+            [
+                "n_txt_status"
+            ]
+        ]
+    },
+    {
+        "id": "n_txt_status",
+        "type": "ui_text",
+        "z": "91254f93fb7f3556",
+        "group": "grp_calibracion",
+        "width": "12",
+        "height": "1",
+        "name": "Estado Calibrar",
+        "label": "Último comando",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "className": "",
+        "style": false,
+        "font": "",
+        "fontSize": "",
+        "color": "#000000",
+        "x": 540,
+        "y": 550,
+        "wires": []
+    },
+    {
+        "id": "n_btn_csv",
+        "type": "ui_button",
+        "z": "91254f93fb7f3556",
+        "name": "Boton CSV",
+        "group": "grp_calibracion",
+        "width": "4",
+        "height": "1",
+        "passthru": false,
+        "label": "💾 Guardar CSV",
+        "tooltip": "Exporta todas las muestras a CSV",
+        "color": "#ffffff",
+        "bgcolor": "#006600",
+        "className": "",
+        "icon": "",
+        "payload": "guardar",
+        "payloadType": "str",
+        "topic": "",
+        "topicType": "str",
+        "x": 100,
+        "y": 640,
+        "wires": [
+            [
+                "n_gen_csv"
+            ]
+        ]
+    },
+    {
+        "id": "n_gen_csv",
+        "type": "function",
+        "z": "91254f93fb7f3556",
+        "name": "Generar CSV",
+        "func": "var rows = flow.get('csvRows') || [];\nvar header = 't_ms,s1,s2,s1_norm,s2_norm,thr_s1,thr_s2\\n';\nmsg.payload = header + rows.join('\\n');\nmsg.filename = 'C:/Users/Esme/Downloads/U1A5_Registro.csv';\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 290,
+        "y": 640,
+        "wires": [
+            [
+                "n_file"
+            ]
+        ]
+    },
+    {
+        "id": "n_file",
+        "type": "file",
+        "z": "91254f93fb7f3556",
+        "name": "Escribir CSV",
+        "filename": "filename",
+        "filenameType": "msg",
+        "appendNewline": false,
+        "createDir": true,
+        "overwriteFile": "true",
+        "encoding": "utf8",
+        "x": 480,
+        "y": 640,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "2a90ddb56b1867a0",
+        "type": "function",
+        "z": "91254f93fb7f3556",
+        "name": "Filtro JSON",
+        "func": "// Solo dejar pasar líneas que sean JSON válido\nif (msg.payload && msg.payload.toString().trim().startsWith('{')) {\n    return msg;\n}\nreturn null;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 230,
+        "y": 240,
+        "wires": [
+            [
+                "n_json"
+            ]
+        ]
+    },
+    {
+        "id": "32d30fc9834bc095",
+        "type": "debug",
+        "z": "91254f93fb7f3556",
+        "name": "debug 10",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 220,
+        "y": 160,
+        "wires": []
+    },
+    {
+        "id": "serial_cfg",
+        "type": "serial-port",
+        "name": "",
+        "serialport": "COM5",
+        "serialbaud": "115200",
+        "databits": "8",
+        "parity": "none",
+        "stopbits": "1",
+        "waitfor": "",
+        "newline": "\\n",
+        "bin": "false",
+        "out": "char",
+        "addchar": "",
+        "responsetimeout": ""
+    },
+    {
+        "id": "grp_graficas",
+        "type": "ui_group",
+        "name": " Gráficas en Tiempo Real",
+        "tab": "tab_u1a5",
+        "order": 1,
+        "disp": true,
+        "width": "12",
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "grp_indicadores",
+        "type": "ui_group",
+        "name": " Indicadores",
+        "tab": "tab_u1a5",
+        "order": 2,
+        "disp": true,
+        "width": "6",
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "grp_deteccion",
+        "type": "ui_group",
+        "name": "🟢 Detección LÍNEA",
+        "tab": "tab_u1a5",
+        "order": 3,
+        "disp": true,
+        "width": "6",
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "grp_calibracion",
+        "type": "ui_group",
+        "name": " Calibración",
+        "tab": "tab_u1a5",
+        "order": 4,
+        "disp": true,
+        "width": "12",
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "tab_u1a5",
+        "type": "ui_tab",
+        "name": "U1A5 - Seguidor de Línea",
+        "icon": "dashboard",
+        "order": 1
+    },
+    {
+        "id": "2b66f09a39b4c7b9",
+        "type": "global-config",
+        "env": [],
+        "modules": {
+            "node-red-node-serialport": "2.0.3",
+            "node-red-dashboard": "3.6.6"
+        }
+    }
+]
